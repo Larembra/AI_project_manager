@@ -145,7 +145,7 @@ def test_kanban_status_column_mapping():
     assert map_task_status_to_column("todo", cols).title == "Бэклог"
     assert map_task_status_to_column("in_progress", cols).title == "В работе"
     assert map_task_status_to_column("review", cols).title == "Готово"
-    assert map_task_status_to_column("completed", cols).title == "Подтверждено"
+    assert map_task_status_to_column("completed", cols, approval_status="approved").title == "Подтверждено"
 
     # Column -> Task status
     assert map_column_to_task_status(col_backlog) == "todo"

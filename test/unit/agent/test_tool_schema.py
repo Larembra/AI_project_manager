@@ -38,8 +38,9 @@ def test_tool_registry_filters_by_agent_context():
     with_editor = AgentContext(user=user, db=db, conversation_id="conversation", organization_id="organization", project_id="project", github_enabled=True, can_edit_project=True, can_edit_tasks=True)
     organization_owner = AgentContext(user=user, db=db, conversation_id="conversation", organization_id="organization", can_edit_project=True, can_manage_members=True)
     assert {spec.name for spec in visible_tools(without_project)} == set()
-    assert {spec.name for spec in visible_tools(with_project)} == {"list_project_tasks", "get_project_analytics", "update_task", "create_document", "update_document"}
+    project_tools = {"list_project_tasks", "get_project_analytics", "update_task", "complete_task", "create_document", "update_document", "search_documents", "read_document"}
+    assert {spec.name for spec in visible_tools(with_project)} == project_tools
     github_tools = {"github_read_file", "github_list_issues", "github_search_issues", "github_list_pull_requests", "github_search_pull_requests", "github_list_commits", "github_search_code"}
-    assert {spec.name for spec in visible_tools(with_github)} == {"list_project_tasks", "get_project_analytics", "update_task", "create_document", "update_document"} | github_tools
-    assert {spec.name for spec in visible_tools(with_editor)} == {"list_project_tasks", "get_project_analytics", "update_task", "create_task", "update_project", "create_document", "update_document"} | github_tools
-    assert {spec.name for spec in visible_tools(organization_owner)} == {"create_project", "create_invitation"}
+    assert {spec.name for spec in visible_tools(with_github)} == project_tools | github_tools
+    assert {spec.name for spec in visible_tools(with_editor)} == project_tools | {"create_task", "update_project", "list_organization_members"} | github_tools
+    assert {spec.name for spec in visible_tools(organization_owner)} == {"create_project", "create_invitation", "list_organization_members", "list_organization_tasks"}

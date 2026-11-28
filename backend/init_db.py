@@ -11,9 +11,11 @@ from app.database import engine, Base, async_session
 from app.models import *
 from app.models.user import User, PlatformRole
 from app.utils.security import hash_password
+from app.config import settings
 
 
 async def apply_migrations(conn):
+    await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     await conn.execute(text("ALTER TABLE ai_conversation_messages ADD COLUMN IF NOT EXISTS turn_id UUID"))
     await conn.execute(text("ALTER TABLE ai_conversation_messages ADD COLUMN IF NOT EXISTS model VARCHAR(200)"))
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_conversation_messages_turn_id ON ai_conversation_messages (turn_id)"))
@@ -211,10 +213,21 @@ async def apply_migrations(conn):
     ]
     for stmt in statements:
         await conn.execute(text(stmt))
+    await conn.execute(text(f"""CREATE TABLE IF NOT EXISTS document_chunks (
+        id UUID PRIMARY KEY, document_id UUID NOT NULL REFERENCES project_documents(id) ON DELETE CASCADE,
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE, chunk_index INTEGER NOT NULL,
+        content TEXT NOT NULL, core_start INTEGER NOT NULL, core_end INTEGER NOT NULL,
+        overlap_left INTEGER NOT NULL DEFAULT 0, overlap_right INTEGER NOT NULL DEFAULT 0,
+        embedding vector({max(1, min(settings.RAG_EMBEDDING_DIM, 2000))}),
+        tsv tsvector GENERATED ALWAYS AS (to_tsvector('russian', content)) STORED,
+        created_at TIMESTAMPTZ NOT NULL, UNIQUE (document_id, chunk_index))"""))
+    for index_sql in ("CREATE INDEX IF NOT EXISTS ix_document_chunks_project_id ON document_chunks (project_id)", "CREATE INDEX IF NOT EXISTS ix_document_chunks_document_index ON document_chunks (document_id, chunk_index)", "CREATE INDEX IF NOT EXISTS ix_document_chunks_tsv ON document_chunks USING GIN (tsv)", "CREATE INDEX IF NOT EXISTS ix_document_chunks_embedding ON document_chunks USING HNSW (embedding vector_cosine_ops)"):
+        await conn.execute(text(index_sql))
 
 
 async def init():
     async with engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.run_sync(Base.metadata.create_all)
         await apply_migrations(conn)
 
