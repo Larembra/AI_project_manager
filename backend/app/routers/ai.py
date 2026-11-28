@@ -307,7 +307,7 @@ async def ask_advisor(
             docs_res = await db.execute(select(ProjectDocument.title, ProjectDocument.category).where(ProjectDocument.project_id == proj.id).limit(50))
             docs = docs_res.all()
             if docs:
-                context_parts.append("[Документы базы знаний]:\n" + "\n".join(f"- {title} ({category})" for title, category in docs))
+                context_parts.append("[Документы базы знаний]:\n" + mark_untrusted_text("\n".join(f"- {title} ({category})" for title, category in docs), "document_titles"))
 
     elif req.organization_id:
         org_res = await db.execute(select(Organization).where(Organization.id == req.organization_id))
@@ -578,6 +578,19 @@ async def ask_advisor(
                             tool_call_cards.append({"name": name, "summary": "Сводка показателей проекта", "status": "ok", "result": analytics})
                             if not reply:
                                 reply = "Сводные показатели проекта:\n" + "\n".join(f"• {key}: {value}" for key, value in analytics.items())
+                        elif name in {"search_documents", "read_document"}:
+                            spec = next((item for item in visible_tools(agent_context) if item.name == name), None)
+                            if spec is None:
+                                continue
+                            try:
+                                parsed = spec.args_model.model_validate(args)
+                                result = await spec.handler(agent_context, parsed)
+                            except Exception as exc:
+                                logger.exception("Ошибка инструмента документов %s", name)
+                                result = {"error": "document_tool_failed"}
+                            summary = "Поиск по документам проекта" if name == "search_documents" else "Чтение документа проекта"
+                            db.add(AIToolCall(step_id=step.id, conversation_id=conversation.id, user_id=current_user.id, organization_id=proj.organization_id, project_id=proj.id, call_index=call_index, name=name, args=args, result=result, status="error" if result.get("error") else "ok", risk="read", summary=summary, error_code="document_tool_failed" if result.get("error") == "document_tool_failed" else None))
+                            tool_call_cards.append({"name": name, "summary": summary, "status": "error" if result.get("error") else "ok", "result": result})
                         elif name == "list_organization_tasks" and agent_context.organization_id and not agent_context.project_id:
                             result = await list_organization_tasks(agent_context)
                             db.add(AIToolCall(step_id=step.id, conversation_id=conversation.id, user_id=current_user.id, organization_id=agent_context.organization_id, call_index=call_index, name=name, args={}, result={"tasks": result}, status="ok", risk="read", summary="Задачи проектов организации"))

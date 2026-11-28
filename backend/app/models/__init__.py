@@ -15,3 +15,4 @@ from app.models.ai_conversation import AIConversation, AIConversationMessage
 from app.models.ai_agent_step import AIAgentStep
 from app.models.ai_tool_call import AIToolCall
 from app.models.project_integration import ProjectIntegration
+from app.models.document_chunk import DocumentChunk

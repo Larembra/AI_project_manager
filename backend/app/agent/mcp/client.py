@@ -22,7 +22,7 @@ def call_github_tool(token: str, owner: str, repository: str, tool_name: str, ar
     query = ""
     if tool_name == "get_file_contents":
         path = str(arguments.get("path", "")).strip("/")
-        if not path or any(part in {".", ".."} for part in path.split("/")):
+        if not path or "\\" in path or any(part in {".", ".."} for part in path.split("/")):
             raise MCPClientError("invalid_path")
         endpoint = f"{base}/contents/{urllib.parse.quote(path, safe='/')}"
     elif tool_name == "list_issues":
