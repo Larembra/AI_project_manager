@@ -59,6 +59,7 @@ class AskAIRequest(BaseModel):
     project_id: Optional[uuid.UUID] = None
     context: Optional[str] = None
     api_key: Optional[str] = None
+    internal_continuation: bool = False
 
 
 def _get_ssl_context() -> ssl.SSLContext:
@@ -664,7 +665,8 @@ async def ask_advisor(
         if message_count == 0 and conversation.title.startswith("Диалог "):
             words = prompt.split()
             conversation.title = " ".join(words[:3])[:200] or conversation.title
-        await add_message(db, conversation, "user", prompt, settings.AI_HISTORY_MAX_LIMIT, turn_id=turn_id)
+        if not req.internal_continuation:
+            await add_message(db, conversation, "user", prompt, settings.AI_HISTORY_MAX_LIMIT, turn_id=turn_id)
         await add_message(db, conversation, "assistant", reply, settings.AI_HISTORY_MAX_LIMIT, turn_id=turn_id, model=response_model)
 
         return {

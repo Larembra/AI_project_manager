@@ -172,6 +172,7 @@ export default function AIAdvisorPage() {
             organization_id: organizationId || undefined,
             project_id: projectId || undefined,
             api_key: apiKey.trim() || undefined,
+            internal_continuation: true,
           });
           setPendingActions((items) => [...items, ...(continuation.actions || [])]);
           setToolCalls((items) => [...items, ...(continuation.tool_calls || [])]);
