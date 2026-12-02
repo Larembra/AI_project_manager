@@ -672,6 +672,7 @@ async def ask_advisor(
         return {
             "answer": reply,
             "prompt": prompt,
+            "turn_id": str(turn_id),
             "actions": pending_actions,
             "tool_calls": tool_call_cards,
         }

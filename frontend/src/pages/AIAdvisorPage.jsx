@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { api } from '../api.js';
 import ConfirmActionCard from '../components/advisor/ConfirmActionCard.jsx';
 import ToolCallCard from '../components/advisor/ToolCallCard.jsx';
+import MarkdownMessage from '../components/advisor/MarkdownMessage.jsx';
 
 const QUICK_PROMPTS = [
   'Как пресечь нецелевые расходы и усилить финансовый контроль в организации?',
@@ -71,6 +72,7 @@ export default function AIAdvisorPage() {
           role: message.role === 'assistant' ? 'advisor' : 'user',
           text: message.content,
           timestamp: message.created_at,
+          turnId: message.turn_id,
         })));
         setPendingActions(conversation.actions || []);
         setToolCalls(conversation.tool_calls || []);
@@ -131,6 +133,7 @@ export default function AIAdvisorPage() {
 
     setError('');
     setLoading(true);
+    setHistory((items) => [...items, { id: `pending-${Date.now()}`, role: 'user', text: q, timestamp: new Date().toISOString() }]);
 
     setPrompt('');
 
@@ -143,9 +146,9 @@ export default function AIAdvisorPage() {
         api_key: apiKey.trim() || undefined
       });
       setPendingActions((items) => [...items, ...(res.actions || [])]);
-      setToolCalls((items) => [...items, ...(res.tool_calls || [])]);
+      setToolCalls((items) => [...items, ...(res.tool_calls || []).map((call) => ({ ...call, turn_id: res.turn_id }))]);
       const conversation = await api.getAIConversation(activeConversationId);
-      setHistory(conversation.messages.map((message) => ({ id: message.id, role: message.role === 'assistant' ? 'advisor' : 'user', text: message.content, timestamp: message.created_at })));
+      setHistory(conversation.messages.map((message) => ({ id: message.id, role: message.role === 'assistant' ? 'advisor' : 'user', text: message.content, timestamp: message.created_at, turnId: message.turn_id })));
       setConversations((items) => items.map((item) => item.id === activeConversationId ? { ...item, title: item.title.startsWith('Диалог ') ? q.split(/\s+/).slice(0, 3).join(' ') : item.title, updated_at: new Date().toISOString() } : item));
     } catch (err) {
       setError(err.message || 'Ошибка соединения с советником');
@@ -175,9 +178,9 @@ export default function AIAdvisorPage() {
             internal_continuation: true,
           });
           setPendingActions((items) => [...items, ...(continuation.actions || [])]);
-          setToolCalls((items) => [...items, ...(continuation.tool_calls || [])]);
+          setToolCalls((items) => [...items, ...(continuation.tool_calls || []).map((call) => ({ ...call, turn_id: continuation.turn_id }))]);
           const conversation = await api.getAIConversation(activeConversationId);
-          setHistory(conversation.messages.map((item) => ({ id: item.id, role: item.role === 'assistant' ? 'advisor' : 'user', text: item.content, timestamp: item.created_at })));
+          setHistory(conversation.messages.map((item) => ({ id: item.id, role: item.role === 'assistant' ? 'advisor' : 'user', text: item.content, timestamp: item.created_at, turnId: item.turn_id })));
         } else {
           setHistory((items) => [...items, { id: `action-${id}`, role: 'advisor', text: message, timestamp: new Date().toISOString() }]);
         }
@@ -332,12 +335,11 @@ export default function AIAdvisorPage() {
                     </span>
                     {isAdvisor && (
                       <button
-                        className="btn btn-link btn-sm"
-                        style={{ padding: 0, fontSize: 11, color: 'var(--text-muted)' }}
+                        className="advisor-copy-icon"
                         onClick={() => handleCopyText(item.text)}
                         title="Копировать"
                       >
-                        Копировать
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
                       </button>
                     )}
                   </div>
@@ -347,19 +349,17 @@ export default function AIAdvisorPage() {
                   style={{
                     fontSize: 14,
                     lineHeight: '1.6',
-                    whiteSpace: 'pre-wrap',
                     wordBreak: 'break-word',
                     fontFamily: isAdvisor ? 'var(--font)' : 'inherit'
                   }}
                 >
-                  {item.text}
+                  {isAdvisor ? <MarkdownMessage content={item.text} /> : item.text}
                 </div>
+                {isAdvisor && toolCalls.filter((call) => call.turn_id && call.turn_id === item.turnId && call.status !== 'pending_confirmation').map((call) => <ToolCallCard key={call.id || `${call.name}-${item.id}`} call={call} />)}
               </div>
             );
           })}
           {pendingActions.map((action) => <ConfirmActionCard key={action.id} action={action} onResolve={handleResolveAction} />)}
-          {toolCalls.filter((call) => call.status !== 'pending_confirmation').map((call, index) => <ToolCallCard key={call.id || `${call.name}-${index}`} call={call} />)}
-
           {loading && (
             <div
               style={{

@@ -218,3 +218,19 @@ a:hover{color:var(--accent-hover)}
 .comment-author{font-weight:600;font-size:12px}
 .comment-time{font-size:11px;color:var(--text-muted)}
 .comment-text{font-size:13px;white-space:pre-wrap}
+.advisor-markdown > :first-child{margin-top:0}
+.advisor-markdown > :last-child{margin-bottom:0}
+.advisor-markdown h1,.advisor-markdown h2,.advisor-markdown h3,.advisor-markdown h4{margin:16px 0 8px;line-height:1.3}
+.advisor-markdown p,.advisor-markdown ul,.advisor-markdown ol{margin:8px 0}
+.advisor-markdown ul,.advisor-markdown ol{padding-left:24px}
+.advisor-markdown li{margin:4px 0}
+.advisor-markdown code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--bg-tertiary);padding:2px 5px;border-radius:4px}
+.advisor-markdown pre{white-space:pre-wrap;overflow:auto;background:var(--bg-primary);padding:12px;border-radius:6px;margin:10px 0}
+.advisor-markdown pre code{padding:0;background:transparent}
+.advisor-markdown a{color:var(--accent);text-decoration:underline}
+.advisor-copy-icon{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:4px;border:0;background:transparent;color:var(--text-muted);cursor:pointer;border-radius:4px}
+.advisor-copy-icon:hover{background:var(--bg-hover);color:var(--text-primary)}
+.advisor-copy-icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.advisor-code-block{position:relative}
+.advisor-code-block pre{padding-right:42px}
+.advisor-code-block .advisor-copy-icon{position:absolute;top:8px;right:8px;color:#c7c9d1}

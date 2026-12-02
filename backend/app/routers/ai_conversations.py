@@ -28,6 +28,7 @@ class MessageOut(BaseModel):
     role: str
     content: str
     created_at: datetime
+    turn_id: uuid.UUID | None = None
 
     class Config:
         from_attributes = True
@@ -83,7 +84,7 @@ async def get_conversation(conversation_id: uuid.UUID, user: User = Depends(get_
     conversation = await owned_conversation(db, user, conversation_id)
     result = await db.execute(select(AIConversationMessage).where(AIConversationMessage.conversation_id == conversation.id).order_by(AIConversationMessage.created_at.desc(), AIConversationMessage.id.desc()).limit(settings.AI_HISTORY_MAX_LIMIT))
     action_result = await db.execute(select(AIToolCall).where(AIToolCall.conversation_id == conversation.id, AIToolCall.user_id == user.id, AIToolCall.status == "pending_confirmation").order_by(AIToolCall.created_at))
-    tool_result = await db.execute(select(AIToolCall).where(AIToolCall.conversation_id == conversation.id, AIToolCall.user_id == user.id).order_by(AIToolCall.created_at.desc()).limit(40))
+    tool_result = await db.execute(select(AIToolCall, AIAgentStep.turn_id).join(AIAgentStep, AIAgentStep.id == AIToolCall.step_id).where(AIToolCall.conversation_id == conversation.id, AIToolCall.user_id == user.id).order_by(AIToolCall.created_at.desc()).limit(40))
     step_result = await db.execute(select(AIAgentStep).where(AIAgentStep.conversation_id == conversation.id).order_by(AIAgentStep.created_at.desc()).limit(20))
     return {
         "id": conversation.id,
@@ -92,7 +93,7 @@ async def get_conversation(conversation_id: uuid.UUID, user: User = Depends(get_
         "updated_at": conversation.updated_at,
         "messages": result.scalars().all()[::-1],
         "actions": [{"id": str(action.id), "name": action.name, "summary": action.summary, "status": action.status} for action in action_result.scalars().all()],
-        "tool_calls": [{"id": str(call.id), "name": call.name, "summary": call.summary, "status": call.status, "result": call.result} for call in reversed(tool_result.scalars().all())],
+        "tool_calls": [{"id": str(call.id), "name": call.name, "summary": call.summary, "status": call.status, "result": call.result, "turn_id": str(turn_id)} for call, turn_id in reversed(tool_result.all())],
         "steps": [{"id": str(step.id), "turn_id": str(step.turn_id), "step_index": step.step_index, "model": step.model, "raw_parts": step.raw_parts} for step in reversed(step_result.scalars().all())],
     }
 
