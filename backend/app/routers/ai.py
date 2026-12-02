@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional, Any
 from pydantic import BaseModel, ValidationError
 from fastapi import APIRouter, HTTPException, Depends
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, and_, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import get_db
@@ -23,7 +23,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.models.project import Project, ProjectTask, ProjectDocument
 from app.models.member import Member
-from app.models.ai_conversation import AIConversationMessage
+from app.models.ai_conversation import AIConversationMessage, AITurn
 from app.models.ai_agent_step import AIAgentStep
 from app.models.ai_tool_call import AIToolCall
 from app.models.project_integration import ProjectIntegration
@@ -43,7 +43,7 @@ from app.agent.tools import projects as project_tools
 from app.agent.tools import documents as document_tools
 from app.agent.tools import members as member_tools
 from app.agent.tools.registry import visible_tools
-from app.routers.ai_conversations import owned_conversation, add_message
+from app.routers.ai_conversations import owned_conversation, add_message, active_turn_ids
 from app.utils.permissions import get_member_or_fail, get_member_permissions
 from app.services.access import is_project_organizer_or_privileged
 
@@ -60,6 +60,7 @@ class AskAIRequest(BaseModel):
     context: Optional[str] = None
     api_key: Optional[str] = None
     internal_continuation: bool = False
+    edit_turn_id: Optional[uuid.UUID] = None
 
 
 def _get_ssl_context() -> ssl.SSLContext:
@@ -276,11 +277,27 @@ async def ask_advisor(
 
     conversation = await owned_conversation(db, current_user, req.conversation_id)
     agent_context = AgentContext(user=current_user, db=db, conversation_id=conversation.id, organization_id=req.organization_id, project_id=req.project_id)
-    history_result = await db.execute(
-        select(AIConversationMessage)
-        .where(AIConversationMessage.conversation_id == conversation.id)
-        .order_by(AIConversationMessage.created_at.desc(), AIConversationMessage.id.desc())
-    )
+    parent_turn_id = getattr(conversation, "active_turn_id", None)
+    if req.internal_continuation:
+        req.edit_turn_id = None
+    if req.edit_turn_id:
+        edited = await db.get(AITurn, req.edit_turn_id)
+        if not edited or edited.conversation_id != conversation.id:
+            raise HTTPException(status_code=404, detail="Ход диалога не найден")
+        parent_turn_id = edited.parent_turn_id
+        descendants = await db.execute(text("WITH RECURSIVE discarded AS (SELECT id FROM ai_turns WHERE id = :turn_id AND conversation_id = :conversation_id UNION ALL SELECT t.id FROM ai_turns t JOIN discarded d ON t.parent_turn_id = d.id WHERE t.conversation_id = :conversation_id) SELECT id FROM discarded"), {"turn_id": req.edit_turn_id, "conversation_id": conversation.id})
+        discarded_ids = [row[0] for row in descendants.all()]
+        pending = await db.execute(select(AIToolCall).join(AIAgentStep, AIAgentStep.id == AIToolCall.step_id).where(AIToolCall.conversation_id == conversation.id, AIToolCall.user_id == current_user.id, AIToolCall.status == "pending_confirmation", AIAgentStep.turn_id.in_(discarded_ids)))
+        for action in pending.scalars().all():
+            action.status = "rejected"
+            action.resolved_by = current_user.id
+            action.resolved_at = datetime.now(timezone.utc)
+    path_ids = await active_turn_ids(db, conversation)
+    if req.internal_continuation:
+        parent_turn_id = getattr(conversation, "active_turn_id", None)
+    if req.edit_turn_id:
+        path_ids = path_ids[:path_ids.index(req.edit_turn_id)] if req.edit_turn_id in path_ids else []
+    history_result = await db.execute(select(AIConversationMessage).where(AIConversationMessage.conversation_id == conversation.id, AIConversationMessage.turn_id.in_(path_ids)).order_by(AIConversationMessage.created_at.desc(), AIConversationMessage.id.desc()))
     previous_messages = list(reversed(history_result.scalars().all()))
 
     # 1. Сбор контекста организации и проектов (RAG и системный контекст)
@@ -335,6 +352,8 @@ async def ask_advisor(
 
     try:
         turn_id = uuid.uuid4()
+        db.add(AITurn(id=turn_id, conversation_id=conversation.id, parent_turn_id=parent_turn_id))
+        await db.flush()
         response_model = None
         history = build_history(previous_messages, settings.ai_history_limit)
         history_context = "\n\n[Предыдущая переписка этого диалога]:\n" + history_as_text(history) if history else ""
@@ -668,6 +687,7 @@ async def ask_advisor(
         if not req.internal_continuation:
             await add_message(db, conversation, "user", prompt, settings.AI_HISTORY_MAX_LIMIT, turn_id=turn_id)
         await add_message(db, conversation, "assistant", reply, settings.AI_HISTORY_MAX_LIMIT, turn_id=turn_id, model=response_model)
+        conversation.active_turn_id = turn_id
 
         return {
             "answer": reply,

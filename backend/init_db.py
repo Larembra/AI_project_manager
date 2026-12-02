@@ -18,6 +18,43 @@ async def apply_migrations(conn):
     await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     await conn.execute(text("ALTER TABLE ai_conversation_messages ADD COLUMN IF NOT EXISTS turn_id UUID"))
     await conn.execute(text("ALTER TABLE ai_conversation_messages ADD COLUMN IF NOT EXISTS model VARCHAR(200)"))
+    await conn.execute(text("ALTER TABLE ai_conversations ADD COLUMN IF NOT EXISTS active_turn_id UUID"))
+    await conn.execute(text("CREATE TABLE IF NOT EXISTS ai_turns (id UUID PRIMARY KEY, conversation_id UUID NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE, parent_turn_id UUID REFERENCES ai_turns(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())"))
+    await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_turns_conversation_id ON ai_turns (conversation_id)"))
+    await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_turns_parent_turn_id ON ai_turns (parent_turn_id)"))
+    await conn.execute(text("""
+        DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM ai_turns) OR EXISTS (SELECT 1 FROM ai_conversation_messages WHERE turn_id IS NULL) THEN
+                WITH missing AS (
+                    SELECT id, conversation_id,
+                           sum(CASE WHEN role = 'user' THEN 1 ELSE 0 END) OVER (PARTITION BY conversation_id ORDER BY created_at, id) AS turn_number
+                    FROM ai_conversation_messages WHERE turn_id IS NULL
+                ), generated AS (
+                    SELECT conversation_id, turn_number, gen_random_uuid() AS new_turn_id FROM missing GROUP BY conversation_id, turn_number
+                )
+                UPDATE ai_conversation_messages m SET turn_id = g.new_turn_id
+                FROM missing x JOIN generated g USING (conversation_id, turn_number) WHERE m.id = x.id;
+            END IF;
+        END $$
+    """))
+    await conn.execute(text("""
+        WITH turns AS (
+            SELECT DISTINCT ON (conversation_id, turn_id) conversation_id, turn_id, min(created_at) OVER (PARTITION BY conversation_id, turn_id) AS created_at
+            FROM ai_conversation_messages WHERE turn_id IS NOT NULL ORDER BY conversation_id, turn_id, created_at
+        ), sequenced AS (
+            SELECT conversation_id, turn_id, created_at, lag(turn_id) OVER (PARTITION BY conversation_id ORDER BY created_at, turn_id) AS parent_id
+            FROM turns
+        )
+        INSERT INTO ai_turns (id, conversation_id, parent_turn_id, created_at)
+        SELECT turn_id, conversation_id, parent_id, created_at FROM sequenced
+        ON CONFLICT (id) DO NOTHING
+    """))
+    await conn.execute(text("""
+        UPDATE ai_conversations c SET active_turn_id = latest.turn_id FROM (
+            SELECT DISTINCT ON (conversation_id) conversation_id, id AS turn_id
+            FROM ai_turns ORDER BY conversation_id, created_at DESC, id DESC
+        ) latest WHERE c.id = latest.conversation_id AND c.active_turn_id IS NULL
+    """))
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_conversation_messages_turn_id ON ai_conversation_messages (turn_id)"))
     await conn.execute(text("ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS via_agent BOOLEAN NOT NULL DEFAULT FALSE"))
     await conn.execute(

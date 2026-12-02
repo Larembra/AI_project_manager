@@ -125,6 +125,7 @@ export const api = {
   getAIConversations: () => request('/ai/conversations'),
   createAIConversation: () => request('/ai/conversations', { method: 'POST', body: JSON.stringify({}) }),
   getAIConversation: (id) => request(`/ai/conversations/${id}`),
+  switchAITurn: (id, turnId) => request(`/ai/conversations/${id}/switch`, { method: 'POST', body: JSON.stringify({ turn_id: turnId }) }),
   renameAIConversation: (id, title) => request(`/ai/conversations/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   deleteAIConversation: (id) => request(`/ai/conversations/${id}`, { method: 'DELETE' }),
 
