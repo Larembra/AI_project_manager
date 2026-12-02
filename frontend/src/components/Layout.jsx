@@ -1,4 +1,4 @@
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useState, useEffect } from 'react';
 import { api } from '../api.js';
@@ -95,6 +95,7 @@ function getInitials(name) {
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [orgs, setOrgs] = useState([]);
   const [showCreateOrg, setShowCreateOrg] = useState(false);
   const [newOrgName, setNewOrgName] = useState('');
@@ -188,19 +189,10 @@ export default function Layout() {
   const handleQuickAsk = async (e) => {
     e.preventDefault();
     if (!quickPrompt.trim() || quickLoading) return;
-    setQuickLoading(true);
-    setQuickError('');
-    setShowQuickModal(true);
-    setQuickResult('');
-    try {
-      const res = await api.askAI({ prompt: quickPrompt });
-      setQuickResult(res.answer);
-      setQuickPrompt('');
-    } catch (err) {
-      setQuickError(err.message || 'Ошибка советника');
-    } finally {
-      setQuickLoading(false);
-    }
+    const [, , orgId, , projectId] = location.pathname.split('/');
+    const query = new URLSearchParams({ prompt: quickPrompt.trim(), organizationId: orgId || '', projectId: projectId || '' });
+    navigate(`/advisor?${query.toString()}`, { state: { prompt: quickPrompt.trim(), organizationId: orgId || null, projectId: projectId || null } });
+    setQuickPrompt('');
   };
 
   return (

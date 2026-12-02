@@ -244,6 +244,7 @@ a:hover{color:var(--accent-hover)}
 .advisor-edit-submit:hover:not(:disabled){background:#fee2e2}
 .advisor-edit-submit:disabled{opacity:.55;cursor:default}
 .advisor-edit-form p{margin:0;color:#fff;font-size:12px}
+.advisor-streaming-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
 .advisor-code-block{position:relative}
 .advisor-code-block pre{padding-right:42px}
 .advisor-code-block .advisor-copy-icon{position:absolute;top:8px;right:8px;color:#c7c9d1}

@@ -113,7 +113,7 @@ async def get_conversation(conversation_id: uuid.UUID, user: User = Depends(get_
         "created_at": conversation.created_at,
         "updated_at": conversation.updated_at,
         "messages": result.scalars().all()[::-1],
-        "actions": [{"id": str(action.id), "name": action.name, "summary": action.summary, "status": action.status, "turn_id": str(turn_id)} for action, turn_id in action_result.all()],
+        "actions": [{"id": str(action.id), "name": action.name, "summary": action.summary, "status": action.status, "args": action.args or {}, "turn_id": str(turn_id)} for action, turn_id in action_result.all()],
         "tool_calls": [{"id": str(call.id), "name": call.name, "summary": call.summary, "status": call.status, "result": call.result, "turn_id": str(turn_id)} for call, turn_id in reversed(tool_result.all())],
         "steps": [{"id": str(step.id), "turn_id": str(step.turn_id), "step_index": step.step_index, "model": step.model, "raw_parts": step.raw_parts} for step in reversed(step_result.scalars().all())],
         "branches": branches,

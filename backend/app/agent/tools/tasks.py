@@ -62,10 +62,10 @@ async def get_project_analytics(context: AgentContext) -> dict:
     return {"task_count": task_count, "completed_task_count": completed_count, "open_urgent_task_count": urgent_count, "budget": float(project.budget), "revenue_impact": float(revenue_total), "cost_impact": float(cost_total)}
 
 
-@tool("list_organization_tasks", "Показывает задачи всех проектов выбранной организации с исполнителями, статусами и сроками.", NoArguments, "read", lambda context: context.organization_id is not None and context.project_id is None)
+@tool("list_organization_tasks", "Показывает задачи всех проектов выбранной организации с исполнителями, сроками и отдельными статусами выполнения и проверки. Для status=completed проверяй approval_status: none означает выполнена, но не подтверждена; approved означает выполнение подтверждено; rejected означает выполнение отклонено.", NoArguments, "read", lambda context: context.organization_id is not None and context.project_id is None)
 async def list_organization_tasks(context: AgentContext) -> list[dict]:
     result = await context.db.execute(select(ProjectTask, Project.name).join(Project, Project.id == ProjectTask.project_id).where(Project.organization_id == context.organization_id).order_by(ProjectTask.due_date.asc().nullslast()).limit(200))
-    return [{"task_id": str(task.id), "project": project_name, "title": task.title, "status": task.status, "priority": task.priority, "start_date": str(task.start_date) if task.start_date else None, "due_date": str(task.due_date) if task.due_date else None, "assignee": str(task.assignee_id) if task.assignee_id else None} for task, project_name in result.all()]
+    return [{"task_id": str(task.id), "project": project_name, "title": task.title, "status": task.status, "approval_status": task.approval_status, "completion_verification": "awaiting_confirmation" if task.status == "completed" and task.approval_status == "none" else task.approval_status, "priority": task.priority, "start_date": str(task.start_date) if task.start_date else None, "due_date": str(task.due_date) if task.due_date else None, "assignee": str(task.assignee_id) if task.assignee_id else None} for task, project_name in result.all()]
 
 
 @tool("list_organization_members", "Показывает сотрудников выбранной организации, должности, подразделения и роли.", NoArguments, "read", lambda context: context.organization_id is not None)
@@ -96,6 +96,6 @@ async def complete_task_tool(_context: AgentContext, arguments: CompleteTaskArgs
     return await _propose(arguments)
 
 
-@tool("review_task", "Предлагает подтвердить выполнение задачи или вернуть её на доработку с обязательным комментарием. Требует подтверждения пользователя с правом приёмки.", ReviewTaskArgs, "write", lambda context: context.project_id is not None and getattr(context, "can_approve_tasks", False))
+@tool("review_task", "Предлагает подтвердить выполнение задачи или вернуть её на доработку с обязательным комментарием. Требует подтверждения пользователя с правом приёмки. Доступно только в контексте выбранного проекта.", ReviewTaskArgs, "write", lambda context: context.project_id is not None and getattr(context, "can_approve_tasks", False))
 async def review_task_tool(_context: AgentContext, arguments: ReviewTaskArgs) -> dict:
     return await _propose(arguments)
