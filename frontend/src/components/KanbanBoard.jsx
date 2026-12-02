@@ -19,7 +19,7 @@ function PriorityIcon({ priority }) {
 
 export default function KanbanBoard({
   orgId,
-  members,
+  members = [],
   isModerator,
   canEditTasks = true,
   initialBoardId = null,
@@ -363,7 +363,7 @@ export default function KanbanBoard({
                       <PriorityIcon priority={card.priority} />
                       {card.assignee_id && (
                         <div className="comment-avatar" style={{ width: 20, height: 20, fontSize: 9 }}>
-                          {getInitials(members.find(m => m.user_id === card.assignee_id)?.full_name)}
+                          {getInitials((members || []).find(m => m.user_id === card.assignee_id)?.full_name)}
                         </div>
                       )}
                     </div>

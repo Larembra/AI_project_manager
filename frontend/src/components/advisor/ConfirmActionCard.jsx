@@ -18,6 +18,13 @@ export default function ConfirmActionCard({ action, onResolve }) {
     budget: 'Бюджет',
     name: 'Название',
   };
+  const displayValue = (key, value) => {
+    if (key === 'approved') return value ? 'Принять' : 'Вернуть на доработку';
+    if (key === 'priority') return ({ low: 'Низкий', medium: 'Средний', high: 'Высокий', urgent: 'Срочный' })[value] || value || '—';
+    if (key === 'status') return ({ todo: 'К выполнению', in_progress: 'В работе', review: 'На проверке', completed: 'Выполнена' })[value] || value || '—';
+    if (key === 'category') return ({ general: 'Общее', reports: 'Отчёты', specs: 'Спецификации', guidelines: 'Руководства' })[value] || value || '—';
+    return value == null || value === '' ? '—' : String(value);
+  };
 
   const resolve = async (confirm) => {
     setBusy(true);
@@ -38,7 +45,7 @@ export default function ConfirmActionCard({ action, onResolve }) {
             <div key={key} style={{ display: 'contents' }}>
               <dt style={{ color: 'var(--text-muted)' }}>{labels[key] || key}</dt>
               <dd style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                {key === 'approved' ? (value ? 'Принять' : 'Вернуть на доработку') : String(value ?? '—')}
+                {displayValue(key, value)}
               </dd>
             </div>
           ))}

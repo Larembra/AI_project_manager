@@ -97,34 +97,35 @@ async def ensure_project_board(
     )
     cols = cols_res.scalars().all()
 
-    # Синхронизируем задачи проекта, у которых еще нет карточки
     tasks_res = await db.execute(select(ProjectTask).where(ProjectTask.project_id == project_id))
     tasks = tasks_res.scalars().all()
     task_ids = [task.id for task in tasks]
     if task_ids and cols:
-        existing_result = await db.execute(select(Card.project_task_id).where(Card.project_task_id.in_(task_ids)))
-        existing_task_ids = set(existing_result.scalars().all())
-        cards = []
+        existing_result = await db.execute(select(Card).where(Card.project_task_id.in_(task_ids)).order_by(Card.created_at, Card.id))
+        cards_by_task = {}
+        for card in existing_result.scalars().all():
+            cards_by_task.setdefault(card.project_task_id, []).append(card)
         for task in tasks:
-            if task.id in existing_task_ids:
-                continue
             target_col = map_task_status_to_column(task.status, cols, task.approval_status)
             if not target_col:
                 continue
             priority = CardPriority(task.priority) if task.priority in {item.value for item in CardPriority} else CardPriority.MEDIUM
-            cards.append(Card(
-                board_id=board.id,
-                column_id=target_col.id,
-                project_task_id=task.id,
-                title=task.title,
-                description=task.description,
-                priority=priority,
-                due_date=task.due_date,
-                creator_id=task.created_by_id,
-                assignee_id=task.assignee_id,
-                position=0,
-            ))
-        db.add_all(cards)
+            linked_cards = cards_by_task.get(task.id, [])
+            card = next((candidate for candidate in linked_cards if candidate.board_id == board.id), linked_cards[0] if linked_cards else None)
+            if card is None:
+                card = Card(board_id=board.id, column_id=target_col.id, project_task_id=task.id, title=task.title, description=task.description, priority=priority, due_date=task.due_date, creator_id=task.created_by_id, assignee_id=task.assignee_id, position=0)
+                db.add(card)
+            else:
+                card.board_id = board.id
+                card.column_id = target_col.id
+                card.title = task.title
+                card.description = task.description
+                card.priority = priority
+                card.due_date = task.due_date
+                card.assignee_id = task.assignee_id
+            for duplicate in linked_cards:
+                if duplicate is not card:
+                    await db.delete(duplicate)
 
     await db.flush()
     return board

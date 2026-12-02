@@ -120,11 +120,42 @@ export const api = {
 
   // AI Advisor (Gemini)
   askAI: (data) => request('/ai/ask', { method: 'POST', body: JSON.stringify(data) }),
+  askAIStream: async (data, onToken) => {
+    const token = getToken();
+    const response = await fetch(`${API_BASE}/ai/ask/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(data) });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.detail || 'request_failed');
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let result;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+      const events = buffer.split('\n\n');
+      buffer = events.pop() || '';
+      for (const eventText of events) {
+        const event = eventText.match(/^event: (.+)$/m)?.[1];
+        const payload = eventText.match(/^data: (.+)$/m)?.[1];
+        if (!event || !payload) continue;
+        const parsed = JSON.parse(payload);
+        if (event === 'token') onToken(parsed);
+        if (event === 'done') result = parsed;
+        if (event === 'error') throw new Error(typeof parsed === 'string' ? parsed : 'Ошибка генерации ответа');
+      }
+    }
+    if (!result) throw new Error('Поток ответа завершился без события завершения');
+    return result;
+  },
   confirmAIAction: (id) => request(`/ai/actions/${id}/confirm`, { method: 'POST' }),
   rejectAIAction: (id) => request(`/ai/actions/${id}/reject`, { method: 'POST' }),
   getAIConversations: () => request('/ai/conversations'),
   createAIConversation: () => request('/ai/conversations', { method: 'POST', body: JSON.stringify({}) }),
   getAIConversation: (id) => request(`/ai/conversations/${id}`),
+  switchAITurn: (id, turnId) => request(`/ai/conversations/${id}/switch`, { method: 'POST', body: JSON.stringify({ turn_id: turnId }) }),
   renameAIConversation: (id, title) => request(`/ai/conversations/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   deleteAIConversation: (id) => request(`/ai/conversations/${id}`, { method: 'DELETE' }),
 

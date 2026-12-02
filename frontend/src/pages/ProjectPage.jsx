@@ -399,21 +399,9 @@ export default function ProjectPage() {
   const handleAskProjectAI = async (e) => {
     e.preventDefault();
     if (!aiPrompt.trim() || aiLoading) return;
-    setAiLoading(true);
-    setAiReply('');
-    try {
-      const res = await api.askAI({
-        prompt: aiPrompt,
-        project_id: projectId,
-        organization_id: orgId,
-      });
-      setAiReply(res.answer);
-      setAiPrompt('');
-    } catch (err) {
-      alert(err.message);
-    } finally {
-      setAiLoading(false);
-    }
+    const query = new URLSearchParams({ prompt: aiPrompt.trim(), organizationId: orgId, projectId });
+    navigate(`/advisor?${query.toString()}`, { state: { prompt: aiPrompt.trim(), organizationId: orgId, projectId } });
+    setAiPrompt('');
   };
 
   const isProjectOrganizer = members.some(m => m.user_id === user?.id && (m.role_in_project === 'Организатор' || m.role_in_project === 'Руководитель проекта'));
@@ -704,6 +692,7 @@ export default function ProjectPage() {
               <KanbanBoard
                 key={`${project.board_id}-${kanbanRefreshKey}`}
                 orgId={orgId}
+                members={members}
                 initialBoardId={project.board_id}
                 hideBoardSelector={true}
                 isModerator={isProjectOrganizer}

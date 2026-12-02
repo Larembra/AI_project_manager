@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import ConfirmActionCard from '../components/advisor/ConfirmActionCard.jsx';
 import ToolCallCard from '../components/advisor/ToolCallCard.jsx';
@@ -13,6 +14,9 @@ const QUICK_PROMPTS = [
 ];
 
 export default function AIAdvisorPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [prompt, setPrompt] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [showKeyInput, setShowKeyInput] = useState(false);
@@ -27,56 +31,91 @@ export default function AIAdvisorPage() {
   const [projects, setProjects] = useState([]);
   const [organizationId, setOrganizationId] = useState('');
   const [projectId, setProjectId] = useState('');
+  const [branches, setBranches] = useState({});
+  const [editing, setEditing] = useState(null);
+  const [editText, setEditText] = useState('');
+  const pendingRequestRef = useRef(null);
+  const requestContextRef = useRef(location.state || (searchParams.get('prompt') ? { prompt: searchParams.get('prompt'), organizationId: searchParams.get('organizationId'), projectId: searchParams.get('projectId') } : null));
+  const initializationStartedRef = useRef(false);
+  const organizationsLoadedRef = useRef(false);
+  const projectsLoadedRef = useRef(false);
 
   const chatEndRef = useRef(null);
+  const preserveChatScrollRef = useRef(false);
+  const reloadConversation = async (conversationId = activeConversationId) => {
+    if (!conversationId) return;
+    const conversation = await api.getAIConversation(conversationId);
+    setHistory(conversation.messages.map((message) => ({ id: message.id, role: message.role === 'assistant' ? 'advisor' : 'user', text: message.content, timestamp: message.created_at, turnId: message.turn_id })));
+    setToolCalls(conversation.tool_calls || []);
+    setPendingActions(conversation.actions || []);
+    setBranches(conversation.branches || {});
+  };
 
   useEffect(() => {
+    if (preserveChatScrollRef.current) {
+      preserveChatScrollRef.current = false;
+      return;
+    }
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [history]);
 
   useEffect(() => {
+    if (initializationStartedRef.current) return;
+    initializationStartedRef.current = true;
     api.getOrganizations().then((items) => {
       setOrganizations(items);
-      if (items.length) setOrganizationId(items[0].id);
+      organizationsLoadedRef.current = true;
+      if (items.length) setOrganizationId(requestContextRef.current?.organizationId || items[0].id);
     }).catch(() => {});
     api.getAIConversations().then(async (items) => {
       if (items.length) {
         setConversations(items);
-        setActiveConversationId(items[0].id);
+        if (requestContextRef.current?.prompt) {
+          const created = await api.createAIConversation();
+          setConversations([created, ...items]);
+          setActiveConversationId(created.id);
+          pendingRequestRef.current = requestContextRef.current;
+        } else setActiveConversationId(items[0].id);
       } else {
         const created = await api.createAIConversation();
         setConversations([created]);
         setActiveConversationId(created.id);
+        if (requestContextRef.current?.prompt) pendingRequestRef.current = requestContextRef.current;
       }
     }).catch((err) => setError(err.message || 'Не удалось загрузить диалоги'));
   }, []);
 
   useEffect(() => {
+    const requestContext = location.state;
+    if (!requestContext) return;
+    if (requestContext.prompt) setPrompt(requestContext.prompt);
+    if (requestContext.organizationId) setOrganizationId(requestContext.organizationId);
+    if (requestContext.projectId) setProjectId(requestContext.projectId);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.key]);
+
+  useEffect(() => {
     if (!organizationId) {
+      projectsLoadedRef.current = true;
       setProjects([]);
       setProjectId('');
       return;
     }
+    projectsLoadedRef.current = false;
     api.getProjects(organizationId).then((items) => {
       setProjects(items);
-      setProjectId((current) => items.some((item) => item.id === current) ? current : '');
+      projectsLoadedRef.current = true;
+      const desiredProjectId = requestContextRef.current?.organizationId === organizationId ? requestContextRef.current.projectId : null;
+      setProjectId((current) => {
+        const preferred = desiredProjectId || current;
+        return items.some((item) => item.id === preferred) ? preferred : '';
+      });
     }).catch((err) => setError(err.message || 'Не удалось загрузить проекты'));
   }, [organizationId]);
 
   useEffect(() => {
     if (!activeConversationId) return;
-    api.getAIConversation(activeConversationId)
-      .then((conversation) => {
-        setHistory(conversation.messages.map((message) => ({
-          id: message.id,
-          role: message.role === 'assistant' ? 'advisor' : 'user',
-          text: message.content,
-          timestamp: message.created_at,
-          turnId: message.turn_id,
-        })));
-        setPendingActions(conversation.actions || []);
-        setToolCalls(conversation.tool_calls || []);
-      })
+    reloadConversation(activeConversationId)
       .catch((err) => setError(err.message || 'Не удалось загрузить переписку'));
   }, [activeConversationId]);
 
@@ -127,28 +166,31 @@ export default function AIAdvisorPage() {
     setError('');
   };
 
-  const handleAsk = async (questionText = prompt) => {
+  const handleAsk = async (questionText = prompt, editTurnId = undefined, requestContext = null) => {
     const q = questionText.trim();
     if (!q || loading || !activeConversationId) return;
 
     setError('');
     setLoading(true);
-    setHistory((items) => [...items, { id: `pending-${Date.now()}`, role: 'user', text: q, timestamp: new Date().toISOString() }]);
+    const pendingId = `pending-${Date.now()}`;
+    setHistory((items) => [...(editTurnId ? items.slice(0, items.findIndex((item) => item.turnId === editTurnId)) : items), { id: pendingId, role: 'user', text: q, timestamp: new Date().toISOString() }, { id: `${pendingId}-answer`, role: 'advisor', text: '', timestamp: new Date().toISOString(), streaming: true }]);
 
     setPrompt('');
 
     try {
-      const res = await api.askAI({
+      const requestData = {
         prompt: q,
         conversation_id: activeConversationId,
-        organization_id: organizationId || undefined,
-        project_id: projectId || undefined,
-        api_key: apiKey.trim() || undefined
+        organization_id: (requestContext?.organizationId || organizationId) || undefined,
+        project_id: (requestContext?.projectId || projectId) || undefined,
+        api_key: apiKey.trim() || undefined,
+        edit_turn_id: editTurnId,
+      };
+      const res = await api.askAIStream(requestData, (chunk) => {
+        setHistory((items) => items.map((item) => item.id === `${pendingId}-answer` ? { ...item, text: item.text + chunk } : item));
       });
-      setPendingActions((items) => [...items, ...(res.actions || [])]);
-      setToolCalls((items) => [...items, ...(res.tool_calls || []).map((call) => ({ ...call, turn_id: res.turn_id }))]);
-      const conversation = await api.getAIConversation(activeConversationId);
-      setHistory(conversation.messages.map((message) => ({ id: message.id, role: message.role === 'assistant' ? 'advisor' : 'user', text: message.content, timestamp: message.created_at, turnId: message.turn_id })));
+      setEditing(null);
+      await reloadConversation(activeConversationId);
       setConversations((items) => items.map((item) => item.id === activeConversationId ? { ...item, title: item.title.startsWith('Диалог ') ? q.split(/\s+/).slice(0, 3).join(' ') : item.title, updated_at: new Date().toISOString() } : item));
     } catch (err) {
       setError(err.message || 'Ошибка соединения с советником');
@@ -159,6 +201,15 @@ export default function AIAdvisorPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const requestContext = pendingRequestRef.current;
+    if (!activeConversationId || !requestContext || !organizationsLoadedRef.current) return;
+    if (requestContext.organizationId && organizationId !== requestContext.organizationId) return;
+    if (requestContext.projectId && (!projectsLoadedRef.current || projectId !== requestContext.projectId)) return;
+    pendingRequestRef.current = null;
+    handleAsk(requestContext.prompt, undefined, requestContext);
+  }, [activeConversationId, organizations.length, organizationId, projectId, projects.length]);
 
   const handleResolveAction = async (id, confirm) => {
     setLoading(true);
@@ -179,8 +230,7 @@ export default function AIAdvisorPage() {
           });
           setPendingActions((items) => [...items, ...(continuation.actions || [])]);
           setToolCalls((items) => [...items, ...(continuation.tool_calls || []).map((call) => ({ ...call, turn_id: continuation.turn_id }))]);
-          const conversation = await api.getAIConversation(activeConversationId);
-          setHistory(conversation.messages.map((item) => ({ id: item.id, role: item.role === 'assistant' ? 'advisor' : 'user', text: item.content, timestamp: item.created_at, turnId: item.turn_id })));
+          await reloadConversation(activeConversationId);
         } else {
           setHistory((items) => [...items, { id: `action-${id}`, role: 'advisor', text: message, timestamp: new Date().toISOString() }]);
         }
@@ -333,6 +383,7 @@ export default function AIAdvisorPage() {
                     <span style={{ fontSize: 11, color: isAdvisor ? 'var(--text-muted)' : 'rgba(255,255,255,0.7)' }}>
                       {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
+                    {!isAdvisor && !loading && <button className="advisor-edit-icon" title="Редактировать" onClick={() => { setEditing(item.id); setEditText(item.text); }}><span>✎</span></button>}
                     {isAdvisor && (
                       <button
                         className="advisor-copy-icon"
@@ -353,8 +404,9 @@ export default function AIAdvisorPage() {
                     fontFamily: isAdvisor ? 'var(--font)' : 'inherit'
                   }}
                 >
-                  {isAdvisor ? <MarkdownMessage content={item.text} /> : item.text}
+                  {!isAdvisor && editing === item.id ? <div className="advisor-edit-form"><textarea className="form-input advisor-edit-textarea" value={editText} onChange={(event) => setEditText(event.target.value)} /><div className="advisor-edit-actions"><button className="advisor-edit-submit" disabled={loading || !editText.trim()} onClick={() => handleAsk(editText, item.turnId)}>Отправить</button><button className="btn btn-secondary" onClick={() => setEditing(null)}>Отмена</button></div>{toolCalls.some((call) => call.turn_id === item.turnId && call.status === 'confirmed') && <p>Действия, уже выполненные в этой ветке, не будут отменены</p>}</div> : isAdvisor && item.streaming ? <div className="advisor-streaming-text">{item.text}</div> : isAdvisor ? <MarkdownMessage content={item.text} /> : item.text}
                 </div>
+                {!isAdvisor && branches[item.turnId] && <div className="advisor-branch-switch"><button aria-label="Предыдущая версия" disabled={branches[item.turnId].index === 0} onClick={async () => { preserveChatScrollRef.current = true; await api.switchAITurn(activeConversationId, branches[item.turnId].ids[branches[item.turnId].index - 1]); await reloadConversation(); }}>‹</button><span>{branches[item.turnId].index + 1}/{branches[item.turnId].ids.length}</span><button aria-label="Следующая версия" disabled={branches[item.turnId].index === branches[item.turnId].ids.length - 1} onClick={async () => { preserveChatScrollRef.current = true; await api.switchAITurn(activeConversationId, branches[item.turnId].ids[branches[item.turnId].index + 1]); await reloadConversation(); }}>›</button></div>}
                 {isAdvisor && toolCalls.filter((call) => call.turn_id && call.turn_id === item.turnId && call.status !== 'pending_confirmation').map((call) => <ToolCallCard key={call.id || `${call.name}-${item.id}`} call={call} />)}
               </div>
             );

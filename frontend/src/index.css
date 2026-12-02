@@ -231,6 +231,20 @@ a:hover{color:var(--accent-hover)}
 .advisor-copy-icon{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:4px;border:0;background:transparent;color:var(--text-muted);cursor:pointer;border-radius:4px}
 .advisor-copy-icon:hover{background:var(--bg-hover);color:var(--text-primary)}
 .advisor-copy-icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.advisor-edit-icon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:0;background:transparent;color:#fff;font-size:23px;line-height:1;cursor:pointer}
+.advisor-edit-icon:hover{color:#fff;opacity:.78}
+.advisor-branch-switch{display:flex;align-items:center;gap:3px;margin-top:8px;color:#fff;font-size:14px;font-weight:700}
+.advisor-branch-switch button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;background:transparent;color:#fff;font-size:25px;line-height:1;cursor:pointer}
+.advisor-branch-switch button:hover:not(:disabled){opacity:.75}
+.advisor-branch-switch button:disabled{color:rgba(255,255,255,.4);cursor:default}
+.advisor-edit-form{display:grid;gap:8px;width:min(420px,75vw);margin-top:4px}
+.advisor-edit-textarea{min-height:84px;resize:vertical;background:var(--bg-input);color:var(--text-primary)}
+.advisor-edit-actions{display:flex;justify-content:flex-end;gap:8px}
+.advisor-edit-submit{padding:7px 14px;border:1px solid #fff;border-radius:var(--radius-sm);background:#fff;color:#b91c1c;font-weight:700;cursor:pointer}
+.advisor-edit-submit:hover:not(:disabled){background:#fee2e2}
+.advisor-edit-submit:disabled{opacity:.55;cursor:default}
+.advisor-edit-form p{margin:0;color:#fff;font-size:12px}
+.advisor-streaming-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
 .advisor-code-block{position:relative}
 .advisor-code-block pre{padding-right:42px}
 .advisor-code-block .advisor-copy-icon{position:absolute;top:8px;right:8px;color:#c7c9d1}

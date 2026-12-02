@@ -495,7 +495,7 @@ async def update_task(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="task_not_found")
 
     p = (await db.execute(select(Project).where(Project.id == task.project_id))).scalar_one()
-    changes = {key: value for key, value in data.model_dump(exclude_unset=True).items() if value is not None}
+    changes = data.model_dump(exclude_unset=True)
     await update_project_task_record(db, p, task, current_user, changes, allow_status=True)
 
     assignee_name = None
