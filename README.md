@@ -135,3 +135,6 @@ python -m pytest -c test/pytest.ini
 cd frontend
 npm run build
 ```
+# GitHub MCP
+
+ИИ-советник читает GitHub через GitHub MCP в режиме только чтения. Для привязки используйте fine-grained токен `github_pat_…`, ограниченный одним репозиторием, с правами Read-only: Contents, Issues, Pull requests и Metadata. Классические токены `ghp_…` отклоняются. Проверить доступность инструментов можно из `backend`: `python check_github_mcp.py https://github.com/owner/repository`.

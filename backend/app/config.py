@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     GITHUB_MCP_URL: str = "https://api.githubcopilot.com/mcp/"
     INTEGRATIONS_ENCRYPTION_KEY: str = ""
     GEMINI_SSL_VERIFY: bool = True
-    AI_AGENT_MAX_STEPS: int = 8
+    AI_AGENT_MAX_STEPS: int = 12
     AI_TOOL_RESULT_MAX_CHARS: int = 16000
     RAG_CHUNK_MAX_CHARS: int = 1500
     RAG_EMBEDDING_MODEL: str = "gemini-embedding-001"

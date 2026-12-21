@@ -38,7 +38,7 @@ from app.agent.llm.gemini import GeminiClient
 from app.agent.llm.base import LLMClient
 from app.agent.context import AgentContext
 from app.agent.runner import append_tool_exchange, run_agent
-from app.agent.tools.github import GITHUB_TOOL_ALLOWLIST, call_github_tool
+from app.agent.tools.github import GITHUB_TOOL_ALLOWLIST, call_github_tool, normalize_tool_arguments
 from app.agent.tools.tasks import list_project_tasks, get_project_analytics
 from app.agent.tools.tasks import list_organization_tasks, list_organization_members, get_organization_analytics
 from app.agent.tools.tasks import CompleteTaskArgs, ReviewTaskArgs
@@ -697,13 +697,31 @@ async def ask_advisor(
                         elif name in GITHUB_TOOL_ALLOWLIST:
                             if not github_enabled:
                                 continue
-                            github_data = await call_github_tool(agent_context, name, args)
+                            try:
+                                effective_args = normalize_tool_arguments(name, args)
+                            except Exception:
+                                effective_args = args
+                                github_data = {"source": "github", "untrusted": True, "error": "invalid_arguments"}
+                            else:
+                                github_data = await call_github_tool(agent_context, name, effective_args)
                             operation = GITHUB_TOOL_ALLOWLIST[name]
                             stored_result = {"source": "github", "untrusted": True, "data": github_data.get("data"), "error": github_data.get("error")}
-                            stored_args = {"path": str(args.get("path", ""))[:500]} if operation == "file" else {"query": str(args.get("query", ""))[:300]} if operation.startswith("search_") else {}
-                            db.add(AIToolCall(step_id=step.id, conversation_id=conversation.id, user_id=current_user.id, organization_id=proj.organization_id, project_id=proj.id, call_index=call_index, name=name, args=stored_args, result=stored_result, status="error" if github_data.get("error") else "ok", risk="read", summary="Чтение GitHub", error_code=github_data.get("error")))
-                            tool_call_cards.append({"name": name, "summary": "Чтение GitHub", "status": "error" if github_data.get("error") else "ok", "result": stored_result})
-                            safe_result = json.dumps(github_data, ensure_ascii=False)[:settings.AI_TOOL_RESULT_MAX_CHARS]
+                            allowed_github_args = {
+                                "file": {"path", "ref", "start_line", "max_lines"}, "find_in_file": {"path", "text", "ref"},
+                                "tree": {"path_prefix", "ref", "recursive", "offset"}, "search_code": {"query"},
+                                "search_issues": {"query"}, "search_pull_requests": {"query"}, "issues": {"state"},
+                                "pull_requests": {"state", "base", "head_branch"}, "commits": {"ref", "path"},
+                                "commit": {"sha"}, "issue": {"number", "method"}, "pull_request": {"number", "method"},
+                            }
+                            stored_args = {key: value for key, value in effective_args.items() if key in allowed_github_args.get(operation, set())}
+                            error_value = github_data.get("error")
+                            error_code = str(error_value).split(":", 1)[0][:100] if error_value else None
+                            db.add(AIToolCall(step_id=step.id, conversation_id=conversation.id, user_id=current_user.id, organization_id=proj.organization_id, project_id=proj.id, call_index=call_index, name=name, args=stored_args, result=stored_result, status="error" if error_value else "ok", risk="read", summary="Чтение GitHub", error_code=error_code))
+                            tool_call_cards.append({"name": name, "summary": "Чтение GitHub", "args": stored_args, "status": "error" if github_data.get("error") else "ok", "result": stored_result})
+                            safe_result = json.dumps(github_data, ensure_ascii=False)
+                            if len(safe_result) > settings.AI_TOOL_RESULT_MAX_CHARS:
+                                marker = " [ответ сокращён; запросите меньше данных или следующее окно]"
+                                safe_result = safe_result[:settings.AI_TOOL_RESULT_MAX_CHARS - len(marker)] + marker
                             if not reply:
                                 reply = "Результат GitHub приведён ниже как недоверенные данные.\n" + safe_result
                 handled_counts = Counter(card.get("name") for card in tool_call_cards[tool_card_start:])
