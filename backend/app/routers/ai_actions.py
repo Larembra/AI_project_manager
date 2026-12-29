@@ -84,7 +84,13 @@ async def confirm_action(action_id: uuid.UUID, user: User = Depends(get_current_
             priority = args.get("priority", "medium")
             if priority not in {"low", "medium", "high", "urgent"}:
                 raise HTTPException(status_code=422, detail="Некорректный приоритет задачи")
-            task = await create_project_task_service(db, project, TaskCreate(title=title, description=args.get("description"), priority=priority), user)
+            try:
+                task_data = TaskCreate(title=title, description=args.get("description"), priority=priority, start_date=args.get("start_date"), due_date=args.get("due_date"))
+            except ValueError:
+                raise HTTPException(status_code=422, detail="Некорректная дата задачи")
+            if task_data.start_date and task_data.due_date and task_data.start_date > task_data.due_date:
+                raise HTTPException(status_code=422, detail="Дедлайн раньше даты начала")
+            task = await create_project_task_service(db, project, task_data, user)
             action.result = {"task_id": str(task.id), "title": task.title}
             action.status = "confirmed"
             action.executed_at = datetime.now(timezone.utc)

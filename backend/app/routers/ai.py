@@ -518,6 +518,15 @@ async def ask_advisor(
                             priority = args.get("priority", "medium")
                             if priority not in {"low", "medium", "high", "urgent"}:
                                 priority = "medium"
+                            dates = {}
+                            try:
+                                for date_key in ("start_date", "due_date"):
+                                    if args.get(date_key):
+                                        dates[date_key] = date.fromisoformat(str(args[date_key])).isoformat()
+                            except ValueError:
+                                continue
+                            if dates.get("start_date") and dates.get("due_date") and dates["start_date"] > dates["due_date"]:
+                                continue
                             action = AIToolCall(
                                 step_id=step.id,
                                 conversation_id=conversation.id,
@@ -526,7 +535,7 @@ async def ask_advisor(
                                 project_id=proj.id,
                                 call_index=call_index,
                                 name=name,
-                                args={"title": title, "description": str(args.get("description", ""))[:4000], "priority": priority},
+                                args={"title": title, "description": str(args.get("description", ""))[:4000], "priority": priority, **dates},
                                 status="pending_confirmation",
                                 risk="write",
                                 summary=f"Создать задачу «{title}» в проекте «{proj.name}»",

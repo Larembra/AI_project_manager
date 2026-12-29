@@ -65,7 +65,7 @@ export default function AnalyticsCharts({ data, title = "Аналитическ�
 
         <div className="stat-card">
           <p className="label">Новые клиенты</p>
-          <h2 className="value" style={{ color: 'var(--accent)' }}>
+          <h2 className="value" style={{ color: 'var(--success)' }}>
             +{total_clients} чел
           </h2>
           <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -191,7 +191,7 @@ export default function AnalyticsCharts({ data, title = "Аналитическ�
                     <td style={{ fontWeight: 700, color: p.profit >= 0 ? 'var(--text-primary)' : 'var(--danger)' }}>
                       {p.profit >= 0 ? '+' : ''}{p.profit.toLocaleString('ru-RU')} ₽
                     </td>
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                    <td style={{ fontWeight: 600, color: 'var(--success)' }}>
                       +{p.clients}
                     </td>
                     <td>
