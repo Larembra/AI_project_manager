@@ -69,7 +69,8 @@ async def update_github_integration(project_id: uuid.UUID, data: ProjectIntegrat
         integration.token_encrypted = None
         integration.token_last4 = None
     elif data.token:
-        token = data.token.strip()
+        from app.services.integrations import ensure_fine_grained_token
+        token = ensure_fine_grained_token(data.token)
         if not token:
             raise HTTPException(status_code=422, detail="Укажите GitHub PAT")
         token_check = await asyncio.to_thread(validate_github_token, token, owner, name)

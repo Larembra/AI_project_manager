@@ -41,6 +41,13 @@ def decrypt_token(value: str) -> str:
         raise ValueError("github_token_decryption_failed") from error
 
 
+def ensure_fine_grained_token(token: str) -> str:
+    value = token.strip()
+    if not value.startswith("github_pat_"):
+        raise HTTPException(status_code=422, detail="Используйте fine-grained токен (начинается с github_pat_) с правами только на чтение одного репозитория")
+    return value
+
+
 def parse_github_repository(value: str) -> tuple[str, str]:
     raw_value = value.strip()
     if "://" not in raw_value:

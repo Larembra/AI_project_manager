@@ -51,7 +51,7 @@ const Icons = {
   blackjack: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="3" width="14" height="18" rx="2"/>
-      <path d="M7 7h.01M13 17h.01M10 12l2-3 2 3-2 3-2-3z"/>
+      <path d="M7 7h.01M13 17h.01M8 12l2-3 2 3-2 3-2-3z"/>
     </svg>
   ),
   target: (

@@ -8,6 +8,7 @@ from app.models.absence import Absence
 from app.models.department import Department
 from pydantic import BaseModel, Field
 from typing import Literal
+from datetime import date
 from app.agent.tools.registry import tool
 
 
@@ -19,6 +20,8 @@ class CreateTaskArgs(BaseModel):
     title: str = Field(min_length=1, max_length=250)
     description: str = Field(default="", max_length=4000)
     priority: Literal["low", "medium", "high", "urgent"] = "medium"
+    start_date: date | None = None
+    due_date: date | None = None
 
 
 class UpdateTaskArgs(BaseModel):
@@ -42,7 +45,7 @@ class ReviewTaskArgs(BaseModel):
 
 
 async def _propose(arguments: BaseModel) -> dict:
-    return {"status": "pending_confirmation", "args": arguments.model_dump(exclude_none=True)}
+    return {"status": "pending_confirmation", "args": arguments.model_dump(mode="json", exclude_none=True)}
 
 
 @tool("list_project_tasks", "Показывает задачи выбранного проекта.", NoArguments, "read", lambda context: context.project_id is not None)

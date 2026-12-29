@@ -19,12 +19,22 @@ export default function ConfirmActionCard({ action, onResolve }) {
     name: 'Название',
   };
   const displayValue = (key, value) => {
+    if (key === 'start_date' || key === 'due_date') {
+      if (!value) return 'Не задано';
+      const [year, month, day] = String(value).split('-');
+      return day && month && year ? `${day}.${month}.${year}` : String(value);
+    }
     if (key === 'approved') return value ? 'Принять' : 'Вернуть на доработку';
     if (key === 'priority') return ({ low: 'Низкий', medium: 'Средний', high: 'Высокий', urgent: 'Срочный' })[value] || value || '—';
     if (key === 'status') return ({ todo: 'К выполнению', in_progress: 'В работе', review: 'На проверке', completed: 'Выполнена' })[value] || value || '—';
     if (key === 'category') return ({ general: 'Общее', reports: 'Отчёты', specs: 'Спецификации', guidelines: 'Руководства' })[value] || value || '—';
     return value == null || value === '' ? '—' : String(value);
   };
+
+  const taskFields = ['title', 'description', 'priority', 'start_date', 'due_date'];
+  const fields = action.name === 'create_task'
+    ? [...taskFields.map(key => [key, action.args?.[key]]), ...Object.entries(action.args || {}).filter(([key]) => !taskFields.includes(key))]
+    : Object.entries(action.args || {});
 
   const resolve = async (confirm) => {
     setBusy(true);
@@ -41,7 +51,7 @@ export default function ConfirmActionCard({ action, onResolve }) {
       <div style={{ marginBottom: 12 }}>{action.summary}</div>
       {action.args && Object.keys(action.args).length > 0 && (
         <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, auto) 1fr', gap: '6px 12px', margin: '0 0 14px', fontSize: 13 }}>
-          {Object.entries(action.args).filter(([key]) => key !== 'task_id' && key !== 'document_id').map(([key, value]) => (
+          {fields.filter(([key]) => key !== 'task_id' && key !== 'document_id').map(([key, value]) => (
             <div key={key} style={{ display: 'contents' }}>
               <dt style={{ color: 'var(--text-muted)' }}>{labels[key] || key}</dt>
               <dd style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>

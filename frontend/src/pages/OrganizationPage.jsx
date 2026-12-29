@@ -1,10 +1,18 @@
-import { useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import KanbanBoard from '../components/KanbanBoard.jsx';
 import AnalyticsCharts from '../components/AnalyticsCharts.jsx';
 import CalendarView from '../components/CalendarView.jsx';
+
+function formatChatDate(date) {
+  return date.toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {})
+  });
+}
 
 const TABS = [
   { id: 'projects', label: 'Проекты' },
@@ -1035,8 +1043,13 @@ export default function OrganizationPage() {
                 </div>
 
                 <div className="chat-messages">
-                  {messages.map(m => (
-                    <div key={m.id} className={`chat-message${m.author_id === user.id ? ' own' : ''}${m.is_deleted ? ' deleted' : ''}`}>
+                  {messages.map((m, index) => {
+                    const date = new Date(m.created_at);
+                    const newDay = index === 0 || date.toDateString() !== new Date(messages[index - 1].created_at).toDateString();
+                    return (
+                    <Fragment key={m.id}>
+                      {newDay && <div className="chat-date">{formatChatDate(date)}</div>}
+                    <div className={`chat-message${m.author_id === user.id ? ' own' : ''}${m.is_deleted ? ' deleted' : ''}`}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '20px' }}>
                         <span className="author">{m.author_name}</span>
                         {isModerator && !m.is_deleted && (
@@ -1052,7 +1065,9 @@ export default function OrganizationPage() {
                       <div style={{ marginTop: '2px', wordBreak: 'break-word' }}>{m.content}</div>
                       <div className="time">{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                     </div>
-                  ))}
+                    </Fragment>
+                    );
+                  })}
                   <div ref={messagesEndRef} />
                 </div>
 
